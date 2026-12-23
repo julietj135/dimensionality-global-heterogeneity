@@ -1286,6 +1286,146 @@ set(gca, 'LineWidth', 2);
 set(gcf,'position',[100,100,300,200])
 box off;
 
+%% Figure S3d-e. First moments, second moments, and dimension with heterogeneous firing rate distributions
+
+rng(42)
+N0 = 500;
+N = N0*2;
+% CHANGE ME
+targetMeans = [7 6;    % case 1: area 2 lower mean rate
+               6 7];   % case 2: area 2 higher mean rate
+case_cols = [0 0.4470 0.7410;       % area 2 lower  (blue)
+             0.8500 0.3250 0.0980]; % area 2 higher (orange)
+gm = 1 / sqrt(max(targetMeans(:)));
+g0 = 0.6 * gm;
+g2total = g0^2 * 4;
+DR_target = 0.8;
+trials = 1;
+
+eps_2_list = 0:0.008:0.08;
+nE = length(eps_2_list);
+ratios = zeros(nE,1);
+for i = 1:nE
+    eps = sqrt(eps_2_list(i));
+    g = sqrt(g2total-eps^2)/2; % g^2 = g0^2-eps^2/4, variance conserved
+    ratios(i) = (g^2+eps^2)/g^2;
+end
+conserved = true;
+
+mu101 = zeros(1,2);
+mu102 = zeros(1,2);
+DC0 = zeros(1,2);
+means_sim = zeros(nE,2);
+vars_sim = zeros(nE,2);
+DC_sim = zeros(nE,2);
+mean_exact_theory = zeros(nE,2);
+mean_old_theory = zeros(nE,2);
+var_exact_theory = zeros(nE,2);
+var_old_theory = zeros(nE,2);
+dc_exact_theory = zeros(nE,2);
+dc_old_theory = zeros(nE,2);
+
+for c = 1:2
+    rng(42)
+    R1 = simr(targetMeans(c,1), DR_target, N/2);
+    R2 = simr(targetMeans(c,2), DR_target, N/2);
+    R = [R1; R2];
+    a12 = mean(R1);
+    a22 = mean(R2);
+    a2 = mean(R);
+    a4 = mean(R.^2);
+    a14 = mean(R1.^2);
+    a24 = mean(R2.^2);
+    DR = pr(R);
+    mu101(c) = a2/(1-g0^2*a2);
+    mu102(c) = a4/(1-g0^2*a2)^4;
+    DC0(c) = DR * (1 - g0^2 * a2)^2;
+
+    for i = 1:nE
+        eps = sqrt(eps_2_list(i));
+        disp([c, eps_2_list(i)])
+        g = sqrt(g2total-eps^2)/2; % g^2 = g0^2-eps^2/4, variance conserved
+
+        ms = 0;
+        vs = 0;
+        dcs = 0;
+        for j = 1:trials
+            W = get_W_oneblock(N0, eps, g2total, conserved, "bottom right");
+            temp = diag(R.^(-1/2)) - W;
+            E = svd(temp).^(-2);
+            ms = ms + mean(E);
+            vs = vs + mean(E.^2);
+            dcs = dcs + pr(E);
+        end
+        means_sim(i,c) = ms/trials;
+        vars_sim(i,c) = vs/trials;
+        DC_sim(i,c) = dcs/trials;
+
+        a = a12+a22;
+        mean_exact_theory(i,c) = (2*a22 + a12*(2 - a22 *eps^2))/(4 - 2*g^2*a + a22 *eps^2* (-2 + a12 *g^2));
+        mean_old_theory(i,c) = (a2*(16 + a2^2*eps^4 - 16*a2*g^2))/(4*(-1 + a2*g^2)*(-4 + a2*(eps^2 + 4*g^2)));
+        var_exact_theory(i,c) = (8*(16*a24 + a14*(-2 + a22*eps^2)^4))/(4 - 2*a12*g^2 - 2*a22*g^2 + a22*eps^2*(-2 + a12*g^2))^4;
+        var_old_theory(i,c) = (32*a4*(-8 - 5*a2^2*eps^4 + 8*a2*g^2 + 3*a2^3*eps^4*g^2))/((-1 + a2*g^2)*(-4 + a2*(eps^2 + 4*g^2))^4);
+        dc_exact_theory(i,c) = ((-2*a22 + a12*(-2 + a22*eps^2))^2*(4 - 2*a12*g^2 - 2*a22*g^2 + a22* eps^2 *(-2 + a12 *g^2))^2)/(8 *(16* a24 + a14* (-2 + a22*eps^2)^4));
+        dc_old_theory(i,c) = DR*(1-a2*g^2+a2^2*eps^4/16)^2*(1-a2*(eps^2/4+g^2))^2/((1-a2*g^2)*(1-a2*g^2+eps^4/8*a2^2*(5-3*a2*g^2)));
+    end
+end
+
+figure;
+t = tiledlayout(1, 3);
+nexttile
+for c = 1:2
+    col = case_cols(c,:);
+    ps(c) = scatter(ratios, means_sim(:,c), 25, col, "filled"); hold on
+    if c==1 
+        pb(c) = plot([1, max(ratios)], [mu101(c), mu101(c)], 'k-', 'LineWidth', 2);
+        po(c) = plot(ratios, mean_old_theory(:,c), '--', 'Color', 'k', 'LineWidth', 2);
+    end
+    pe(c) = plot(ratios, mean_exact_theory(:,c), '-', 'Color', col, 'LineWidth', 2);
+end
+xlabel('$(g^2+\kappa^2)/g^2$','Interpreter','latex');
+ylabel('First moment','fontsize',16);
+set(gca, 'FontSize', 16)
+set(gca, 'LineWidth', 2);
+box off;
+nexttile
+for c = 1:2
+    col = case_cols(c,:);
+    ps(c) = scatter(ratios, vars_sim(:,c), 25, col, "filled"); hold on
+    if c==1 
+        pb(c) = plot([1, max(ratios)], [mu102(c), mu102(c)], 'k-', 'LineWidth', 2);
+        po(c) = plot(ratios, var_old_theory(:,c), '--', 'Color', 'k', 'LineWidth', 2);
+    end
+    pe(c) = plot(ratios, var_exact_theory(:,c), '-', 'Color', col, 'LineWidth', 2);
+end
+xlabel('$(g^2+\kappa^2)/g^2$','Interpreter','latex');
+ylabel('Second moment','fontsize',16);
+set(gca, 'FontSize', 16)
+set(gca, 'LineWidth', 2);
+box off;
+nexttile
+for c = 1:2
+    col = case_cols(c,:);
+    scatter(ratios, DC_sim(:,c), 25, col, "filled"); hold on
+    if c==1 
+        plot([1, max(ratios)], [DC0(c), DC0(c)], 'k-', 'LineWidth', 2);
+        plot(ratios, dc_old_theory(:,c), '--', 'Color', 'k', 'LineWidth', 2);
+    end
+    plot(ratios, dc_exact_theory(:,c), '-', 'Color', col, 'LineWidth', 2);
+end
+xlabel('$(g^2+\kappa^2)/g^2$','Interpreter','latex');
+ylabel('D(C)','fontsize',16);
+set(gca, 'FontSize', 16)
+set(gca, 'LineWidth', 2);
+box off;
+lgd = legend([ps(1), ps(2), pb(1), po(1), pe(1)], ...
+    {'Lower mean', 'Higher mean', 'Unstructured', 'Homo rates', 'Hetero rates'});
+lgd.Layout.Tile = 'north';
+lgd.Orientation = 'horizontal';
+lgd.NumColumns = 3;
+lgd.Box = 'off';
+set(gcf,'position',[100,100,900,400])
+
 %% Figure S3f. Heatmaps of first and second partial derivatives of D(C) with respect to kappa^2
 
 rng(42)
